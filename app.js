@@ -162,6 +162,76 @@ const spotifyConnectLabel = document.getElementById("spotifyConnectLabel");
 const connectionStatus = document.getElementById("connectionStatus");
 let remoteCollections = [];
 
+// ---- Küçük yardımcılar: selamlama, kapak rengi, "x önce" ----
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 5) return "İyi geceler";
+  if (h < 12) return "Günaydın";
+  if (h < 18) return "İyi günler";
+  return "İyi akşamlar";
+}
+
+// Kapağı olmayan listeler için addan türeyen, her liste için farklı bir renk geçişi
+function artGradient(seed) {
+  let h = 0;
+  for (const ch of String(seed || "")) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return `linear-gradient(145deg, hsl(${h} 58% 40%), hsl(${(h + 46) % 360} 66% 22%))`;
+}
+
+function timeAgo(ts) {
+  const diff = Math.max(0, Date.now() - (ts || 0));
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return "az önce";
+  if (min < 60) return `${min} dk önce`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr} sa önce`;
+  const day = Math.floor(hr / 24);
+  if (day === 1) return "dün";
+  if (day < 7) return `${day} gün önce`;
+  return new Date(ts).toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+}
+
+// ---- Yakın zamanda çalınanlar (player.js'in kaydettiği geçmiş) ----
+const recentSection = document.getElementById("recentSection");
+const recentRow = document.getElementById("recentRow");
+const clearRecentBtn = document.getElementById("clearRecentBtn");
+
+function readRecentHistory() {
+  try {
+    return JSON.parse(localStorage.getItem("cinla_recent_history") || "[]")
+      .filter(item => item && item.id && isApprovedMusicVideo(item.id));
+  } catch { return []; }
+}
+
+function renderRecent() {
+  if (!recentSection || !recentRow) return;
+  const recent = readRecentHistory().slice(0, 20);
+  recentRow.replaceChildren();
+  recentSection.hidden = recent.length === 0;
+  if (!recent.length) return;
+  recent.forEach(song => {
+    const card = document.createElement("a");
+    card.className = "media-card";
+    card.href = `player.html?v=${encodeURIComponent(song.id)}`;
+    const thumb = `https://i.ytimg.com/vi/${encodeURIComponent(song.id)}/mqdefault.jpg`;
+    card.innerHTML = `
+      <span class="media-cover"><img src="${thumb}" alt="" loading="lazy"><span class="track-play" aria-hidden="true"><span>${PLAY_GLYPH}</span></span></span>
+      <span class="media-title">${escapeHtml(song.title)}</span>
+      <span class="media-sub">${escapeHtml(song.channel || "")}${song.channel ? " · " : ""}${escapeHtml(timeAgo(song.playedAt))}</span>`;
+    card.addEventListener("click", () => saveQueue(recent, "Yakın zamanda çalınanlar"));
+    recentRow.appendChild(card);
+  });
+}
+
+clearRecentBtn?.addEventListener("click", () => {
+  if (!confirm("Dinleme geçmişi temizlensin mi?")) return;
+  try { localStorage.removeItem("cinla_recent_history"); } catch { /* sessiz geç */ }
+  renderRecent();
+});
+// Oynatıcıdan "geri" ile dönünce (önbellekten açılsa bile) liste tazelensin
+window.addEventListener("pageshow", renderRecent);
+window.addEventListener("storage", (e) => { if (e.key === "cinla_recent_history") renderRecent(); });
+
 function readRemoteCollections() {
   try { return JSON.parse(localStorage.getItem("cinla_remote_collections") || "[]"); } catch { return []; }
 }
@@ -182,7 +252,7 @@ function renderHomeCollections() {
     card.className = "home-playlist-card";
     const art = collection.image
       ? `<img src="${escapeHtml(collection.image)}" alt="" loading="lazy">`
-      : `<span class="home-playlist-art ${collection.source.startsWith("spotify") ? "spotify-art" : "youtube-art"}" aria-hidden="true">${collection.source.startsWith("spotify") ? "♫" : "▶"}</span>`;
+      : `<span class="home-playlist-art" style="background:${artGradient(collection.name)}" aria-hidden="true">${escapeHtml((collection.name || "♪").trim().charAt(0).toUpperCase())}</span>`;
     card.innerHTML = `${art}<span class="home-playlist-name">${escapeHtml(collection.name)}</span><small>${collection.count || 0} şarkı · ${collection.source.startsWith("spotify") ? "Spotify" : "YouTube Music"}</small>`;
     card.addEventListener("click", () => selectPlaylist(collection.id, collection.name));
     homePlaylistsGrid.appendChild(card);
@@ -293,7 +363,7 @@ function renderDailyGrid(songs) {
     const card = document.createElement("a");
     card.className = "daily-card";
     card.href = `player.html?v=${encodeURIComponent(song.id)}`;
-    card.innerHTML = `<span class="daily-rank">${String(index + 1).padStart(2, "0")}</span><img src="${escapeHtml(song.thumbnail || `https://i.ytimg.com/vi/${song.id}/mqdefault.jpg`)}" alt="" loading="lazy"><span class="daily-track"><strong>${escapeHtml(song.title)}</strong><small>${escapeHtml(song.channel)}</small></span><span class="daily-play">▶</span>`;
+    card.innerHTML = `<span class="daily-rank">${index + 1}</span><img src="${escapeHtml(song.thumbnail || `https://i.ytimg.com/vi/${song.id}/mqdefault.jpg`)}" alt="" loading="lazy"><span class="daily-track"><strong>${escapeHtml(song.title)}</strong><small>${escapeHtml(song.channel)}</small></span><span class="daily-play" aria-hidden="true">${PLAY_GLYPH}</span>`;
     card.addEventListener("click", () => saveQueue(songs, "Türkiye günlük müzik listesi"));
     dailyGrid.appendChild(card);
   });
@@ -397,6 +467,7 @@ function animateTitle() {
 }
 
 function setSectionTitle(text) {
+  if (text === "Hepsi") text = greeting();
   if (titleSplit) { titleSplit.revert(); titleSplit = null; }
   sectionTitle.textContent = text;
   animateTitle();
@@ -421,8 +492,10 @@ function init() {
   allSongs = cached && cached.length ? cached : SEED_SONGS.slice();
   markMusicVideoIds(allSongs.map(song => song.id));
 
+  sectionTitle.textContent = greeting();
   renderPlaylistNav();
   renderGrid();
+  renderRecent();
   initMiniPlayer();
   if (CinlaGoogle.isConnected()) googleConnectLabel.textContent = "Google bağlı · eşitle";
 
@@ -788,8 +861,13 @@ function renderPlaylistNav() {
     row.className = "playlist-item";
     row.dataset.playlistId = pl.id;
     row.innerHTML = `
-      <button class="playlist-btn" data-playlist-id="${pl.id}">${escapeHtml(pl.name)}</button>
-      <button class="playlist-del-btn" title="Sil">✕</button>
+      <button class="playlist-btn" data-playlist-id="${pl.id}">
+        <span class="pl-art" style="background:${artGradient(pl.name)}" aria-hidden="true">${escapeHtml((pl.name || "♪").trim().charAt(0).toUpperCase())}</span>
+        <span class="pl-meta"><span class="pl-name">${escapeHtml(pl.name)}</span><small>Çalma listesi · ${pl.songs.length} şarkı</small></span>
+      </button>
+      <button class="playlist-del-btn" title="Sil" aria-label="Listeyi sil">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
     `;
     row.querySelector(".playlist-btn").addEventListener("click", () => selectPlaylist(pl.id, pl.name));
     row.querySelector(".playlist-del-btn").addEventListener("click", (e) => {
@@ -811,8 +889,11 @@ function renderPlaylistNav() {
     const row = document.createElement("div");
     row.className = "playlist-item remote-playlist-item";
     row.dataset.playlistId = collection.id;
-    const provider = collection.source.startsWith("spotify") ? "SP" : "YT";
-    row.innerHTML = `<button class="playlist-btn" data-playlist-id="${escapeHtml(collection.id)}"><span class="remote-provider">${provider}</span>${escapeHtml(collection.name)}</button>`;
+    const provider = collection.source.startsWith("spotify") ? "Spotify" : "YouTube Music";
+    row.innerHTML = `<button class="playlist-btn" data-playlist-id="${escapeHtml(collection.id)}">
+      <span class="pl-art" style="background:${artGradient(collection.name)}" aria-hidden="true">${escapeHtml((collection.name || "♪").trim().charAt(0).toUpperCase())}</span>
+      <span class="pl-meta"><span class="pl-name">${escapeHtml(collection.name)}</span><small>${provider}${collection.count ? " · " + collection.count + " şarkı" : ""}</small></span>
+    </button>`;
     row.querySelector(".playlist-btn").addEventListener("click", () => selectPlaylist(collection.id, collection.name));
     playlistList.appendChild(row);
   });
@@ -896,6 +977,8 @@ function renderGrid(list) {
 
   songs = songs.filter(song => song.source === "spotify" || isApprovedMusicVideo(song.id));
   lastRenderedSongs = songs;
+  // Günlük liste, geçmiş ve hesap listeleri sadece ana sayfada görünür
+  contentEl.classList.toggle("is-home", !list && currentGenre === "hepsi");
   closeAllCardMenus();
 
   // Aynı şarkı iki listede de varsa Flip onu yerinden yerine taşır, yeni gelenler belirir.

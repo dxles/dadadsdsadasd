@@ -56,6 +56,13 @@
     overflow-wrap: anywhere;
 }
 .lr-line[class*="is-"] { cursor: pointer; }
+/* Tıklanabilir (zamana atlayan) söz satırları */
+.lr-seekable .lr-line { cursor: pointer; -webkit-tap-highlight-color: transparent; border-radius: 10px; }
+.lr-seekable .lr-line:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.7); outline-offset: 2px; }
+.lr-seekable .lr-line:active { opacity: 1; }
+.lr-seekable .lr-line.lr-pressed { animation: lr-press 0.32s ease-out; }
+@keyframes lr-press { 0% { transform: scale(0.97); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .lr-seekable .lr-line.lr-pressed { animation: none; } }
 
 .lr-style-spotify,
 .lr-style-apple,

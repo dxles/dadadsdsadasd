@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Çınla">
@@ -13,9 +14,9 @@
 <title>Çınla: Türkçe müzik</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap">
-<link rel="stylesheet" href="style.css?v=20261115c">
-<link rel="stylesheet" href="lyrics-styles.css?v=20261114c">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css?v=20261220a">
+<link rel="stylesheet" href="lyrics-styles.css?v=20261220a">
 </head>
 <body>
 
@@ -32,31 +33,20 @@
       <span class="brand-name" id="brandName">Çınla</span>
     </div>
 
-    <div class="search-box">
-      <input type="search" id="searchInput" placeholder="Şarkı veya sanatçı ara" aria-label="Şarkı veya sanatçı ara">
-      <button id="searchBtn" class="btn btn-quiet">Ara</button>
-    </div>
-
-    <nav class="genre-nav" aria-label="Türler">
-      <button class="genre-btn active" data-genre="hepsi">Hepsi</button>
-      <button class="genre-btn" data-genre="rap">Rap</button>
-      <button class="genre-btn" data-genre="arabesk">Arabesk</button>
-      <button class="genre-btn" data-genre="pop">Pop</button>
-      <button class="genre-btn" data-genre="benim">Eklediklerim</button>
-    </nav>
-
-    <section class="playlist-nav" aria-label="Çalma listelerim">
-      <div class="playlist-nav-head">
-        <span>Çalma listelerim</span>
-        <button id="newPlaylistBtn" class="icon-btn" title="Yeni çalma listesi" aria-label="Yeni çalma listesi">+</button>
+    <section class="library" aria-label="Çalma listelerim">
+      <div class="library-top">
+        <h2>Kitaplığın</h2>
+        <button id="newPlaylistBtn" class="icon-btn" title="Yeni çalma listesi" aria-label="Yeni çalma listesi">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
       </div>
       <div class="playlist-list" id="playlistList"></div>
     </section>
 
-    <section class="import-box" aria-labelledby="importLabel">
-      <label id="importLabel" for="spotifyImportInput">Herkese açık liste aktar</label>
-      <p class="import-hint">Spotify’dan paylaşım bağlantısı aktar veya hesabını bağlayıp tüm listelerini eşitle.</p>
-      <input type="url" id="spotifyImportInput" placeholder="open.spotify.com/playlist/..." autocomplete="off">
+    <details class="import-box">
+      <summary id="importLabel">Spotify listesi aktar</summary>
+      <p class="import-hint">Paylaşım bağlantısını yapıştır ya da hesabını bağlayıp tüm listelerini eşitle.</p>
+      <input type="url" id="spotifyImportInput" placeholder="open.spotify.com/playlist/..." autocomplete="off" aria-label="Spotify liste bağlantısı">
       <button id="spotifyImportBtn" class="btn btn-primary">İçe aktar</button>
       <div class="import-progress" id="importProgress" aria-hidden="true"><span id="importProgressFill"></span></div>
       <div id="spotifyImportStatus" class="import-status" role="status" aria-live="polite"></div>
@@ -66,83 +56,98 @@
         <textarea id="spotifyPasteInput" rows="5" placeholder="Her satıra bir şarkı:&#10;Sanatçı - Şarkı adı"></textarea>
         <button id="spotifyPasteBtn" class="btn btn-quiet">Listeden aktar</button>
       </div>
-    </section>
+    </details>
 
     <div class="sidebar-foot">
-      <button class="btn btn-quiet btn-wide" id="addSongBtn">Şarkı ekle</button>
-      <button class="btn btn-quiet btn-wide" id="settingsBtn">Ayarlar</button>
+      <div class="foot-actions">
+        <button class="btn btn-quiet" id="addSongBtn">Şarkı ekle</button>
+        <button class="btn btn-quiet" id="settingsBtn">Ayarlar</button>
+      </div>
       <a class="privacy-link" href="privacy.html">Gizlilik Politikası</a>
       <span class="generated-note">Yapay zekâ ile oluşturulmuş web sitesi</span>
-
-
     </div>
   </aside>
 
   <main class="content" id="content">
-    <header class="content-header">
-      <div class="content-heading">
-        <p class="eyebrow">ÇINLA <span aria-hidden="true">/</span> TÜRKÇE MÜZİK</p>
-        <h1 id="sectionTitle">Hepsi</h1>
-        <p class="page-intro">Dinlemek istediklerini bul, kendi listeni oluştur. Aradığın şarkıyı eklemek de kolay.</p>
+    <header class="topbar">
+      <div class="search-box">
+        <button id="searchBtn" class="search-go" type="button" aria-label="Ara">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        </button>
+        <input type="search" id="searchInput" placeholder="Şarkı veya sanatçı ara" aria-label="Şarkı veya sanatçı ara" autocomplete="off">
       </div>
       <div class="header-actions">
+        <button id="installAppBtn" class="btn btn-install" type="button">Windows uygulamasını indir</button>
+        <button id="refreshBtn" class="btn btn-quiet" title="Listeyi yenile">Yenile</button>
         <div class="profile-wrap">
           <button id="profileMenuBtn" class="profile-menu-btn" type="button" aria-expanded="false" aria-controls="accountMenu">
-            <span class="profile-avatar" aria-hidden="true">Ç</span><span>Hesaplar</span><span class="profile-chevron" aria-hidden="true">⌄</span>
+            <span class="profile-avatar" aria-hidden="true">Ç</span><span class="profile-label">Hesaplar</span>
           </button>
           <div class="account-menu" id="accountMenu" hidden>
             <div class="account-menu-title">Hesaplarını bağla</div>
             <div class="connect-box">
-        <p class="connect-heading">HESAPLARIN</p>
-        <button id="googleConnectBtn" class="connect-button google-connect" type="button"><span class="provider-icon">G</span><span id="googleConnectLabel">Google ile bağlan</span></button>
-        <button id="spotifyConnectBtn" class="connect-button spotify-connect" type="button"><span class="provider-icon">●</span><span id="spotifyConnectLabel">Spotify’ı bağla</span></button>
-        <p id="connectionStatus" class="connection-status" role="status" aria-live="polite">Bağlantıların ve koleksiyonların bu cihazda saklanır.</p>
-        <p class="connection-status privacy-note">Google ile bağlanınca YouTube hesabına yalnızca okuma izni verirsin. Verilerin sunucuya gönderilmez. <a href="privacy.html">Gizlilik Politikası</a></p>
-      </div>
+              <button id="googleConnectBtn" class="connect-button google-connect" type="button"><span class="provider-icon">G</span><span id="googleConnectLabel">Google ile bağlan</span></button>
+              <button id="spotifyConnectBtn" class="connect-button spotify-connect" type="button"><span class="provider-icon">●</span><span id="spotifyConnectLabel">Spotify’ı bağla</span></button>
+              <p id="connectionStatus" class="connection-status" role="status" aria-live="polite">Bağlantıların ve koleksiyonların bu cihazda saklanır.</p>
+              <p class="connection-status privacy-note">Google ile bağlanınca YouTube hesabına yalnızca okuma izni verirsin. Verilerin sunucuya gönderilmez. <a href="privacy.html">Gizlilik Politikası</a></p>
+            </div>
           </div>
         </div>
-        <button id="installAppBtn" class="btn btn-install" type="button">Windows uygulamasını indir</button>
-        <button id="refreshBtn" class="btn btn-quiet" title="Listeyi yenile">Yenile</button>
       </div>
     </header>
 
+    <div class="page-head">
+      <h1 id="sectionTitle">Merhaba</h1>
+      <div class="page-actions">
+        <button class="feature-play" id="featurePlayBtn" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+          <span>Çal</span>
+        </button>
+        <button class="feature-radio" id="featureRadioBtn" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3.5c1.5 0 2.5.6 3.5 2l5 8c1 1.4 2 2 3.5 2H21"/><path d="M16 4l5 4-5 4"/><path d="M3 18h3.5c1.5 0 2.5-.6 3.5-2l1-1.6"/><path d="M16 20l5-4-5-4"/></svg>
+          <span>Karışık</span>
+        </button>
+      </div>
+    </div>
+
+    <nav class="chips" aria-label="Türler">
+      <button class="genre-btn active" data-genre="hepsi">Hepsi</button>
+      <button class="genre-btn" data-genre="rap">Rap</button>
+      <button class="genre-btn" data-genre="arabesk">Arabesk</button>
+      <button class="genre-btn" data-genre="pop">Pop</button>
+      <button class="genre-btn" data-genre="benim">Eklediklerim</button>
+    </nav>
+
     <div id="statusBar" class="status-bar" role="status" aria-live="polite"></div>
 
-    <section class="feature-panel" aria-labelledby="featureTitle">
-      <div class="feature-copy">
-        <span class="feature-kicker"><span class="live-dot"></span> BUGÜNÜN AKIŞI</span>
-        <h2 id="featureTitle">Müziğini bul.<br><em>Akışa bırak.</em></h2>
-        <p>Türkçe rap, pop ve arabeskten seçtiklerin. Bir şarkı aç, devamı sende.</p>
-        <div class="feature-actions">
-          <button class="feature-play" id="featurePlayBtn" type="button"><span aria-hidden="true">▶</span> Şimdi dinle</button>
-          <button class="feature-radio" id="featureRadioBtn" type="button"><span aria-hidden="true">⤨</span> Karışık radyo</button>
-          <button class="feature-explore" id="featureExploreBtn" type="button">Koleksiyona göz at <span aria-hidden="true">↓</span></button>
-        </div>
+    <section class="shelf recent-section home-only" id="recentSection" aria-labelledby="recentTitle" hidden>
+      <div class="shelf-head">
+        <h2 id="recentTitle">Yakın zamanda çalınanlar</h2>
+        <button type="button" class="text-btn" id="clearRecentBtn">Geçmişi temizle</button>
       </div>
-      <div class="feature-art" aria-hidden="true">
-        <div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div>
-        <div class="art-disc"><div class="disc-center"></div></div>
-        <div class="art-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <span class="art-note note-one">♪</span><span class="art-note note-two">♫</span>
-      </div>
+      <div class="recent-row" id="recentRow"></div>
     </section>
 
-    <section class="daily-section" aria-labelledby="dailyTitle">
-      <div class="library-heading"><div><p class="eyebrow">TÜRKİYE • GÜNCEL</p><h2 id="dailyTitle">Bugünün popüler müzikleri</h2></div><a class="library-caption external-chart-link" href="https://music.youtube.com/explore" target="_blank" rel="noopener noreferrer">YouTube Music günlük listeleri ↗</a></div>
+    <section class="shelf daily-section home-only" aria-labelledby="dailyTitle">
+      <div class="shelf-head">
+        <h2 id="dailyTitle">Türkiye’de bugün popüler</h2>
+        <a class="text-btn external-chart-link" href="https://music.youtube.com/explore" target="_blank" rel="noopener noreferrer">YouTube Music listeleri</a>
+      </div>
       <div id="dailyGrid" class="daily-grid"><div class="daily-placeholder">Günlük listeyi görmek için Google hesabını bağla.</div></div>
     </section>
 
-    <section class="home-playlists-section" aria-labelledby="homePlaylistsTitle">
-      <div class="library-heading"><div><p class="eyebrow">SENİN HESAPLARIN</p><h2 id="homePlaylistsTitle">Listelerin ve beğenilerin</h2></div></div>
+    <section class="shelf home-playlists-section home-only" aria-labelledby="homePlaylistsTitle">
+      <div class="shelf-head"><h2 id="homePlaylistsTitle">Listelerin ve beğenilerin</h2></div>
       <div id="homePlaylistsGrid" class="home-playlists-grid"><div class="daily-placeholder">Google veya Spotify hesabını bağlayınca listelerin burada görünür.</div></div>
     </section>
 
-    <div class="library-heading">
-      <div><p class="eyebrow">SENİN İÇİN</p><h2>Dinlemeye devam et</h2></div>
-      <span class="library-caption" id="libraryCaption">Seçkini keşfet</span>
-    </div>
-
-    <div id="songGrid" class="song-grid"></div>
+    <section class="shelf collection-section" aria-label="Şarkılar">
+      <div class="shelf-head collection-head home-only">
+        <h2>Koleksiyon</h2>
+        <span class="library-caption" id="libraryCaption"></span>
+      </div>
+      <div id="songGrid" class="song-grid"></div>
+    </section>
 
     <footer class="site-footer">
       <p><strong>Çınla</strong>, Türkçe müzik dinleme ve şarkı sözü takip uygulamasıdır. Türkçe rap, pop ve arabesk dinler, kendi çalma listelerini oluşturur, sözleri şarkıyla senkron takip edersin. İstersen Google (YouTube) ve Spotify hesabını bağlayıp listelerini içe aktarabilirsin; bu bağlantılar yalnızca okuma iznidir.</p>
@@ -246,10 +251,10 @@
 <script src="google-auth.js?v=20261114c"></script>
 <script src="spotify-auth.js?v=20261114c"></script>
 <script src="pwa.js?v=20261114c"></script>
-<script src="lyrics-styles.js?v=20261114c"></script>
+<script src="lyrics-styles.js?v=20261220a"></script>
 <script src="seed-songs.js?v=20261114c"></script>
-<script src="youtube-player.js?v=20261114c"></script>
-<script src="app.js?v=20261114c"></script>
+<script src="youtube-player.js?v=20261220a"></script>
+<script src="app.js?v=20261220a"></script>
 </body>
 </html>
 

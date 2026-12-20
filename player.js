@@ -441,7 +441,14 @@ function getRenderer() {
   if (!lyricsRenderer) {
     lyricsRenderer = new LyricsRenderer(lyricsContent, {
       style: getLyricsStyle(),
-      onSeek: (t) => { if (ytPlayer && ytPlayer.seekTo) ytPlayer.seekTo(t, true); },
+      onSeek: (t) => {
+        if (!ytPlayer || !ytPlayer.seekTo) return;
+        ytPlayer.seekTo(Math.max(0, t), true);
+        // Çubuk ve süre de hemen güncellensin
+        seekBar.value = String(t);
+        curTimeEl.textContent = formatTime(t);
+        setProgressFill(t, Number(seekBar.max) || 0);
+      },
     });
   }
   return lyricsRenderer;

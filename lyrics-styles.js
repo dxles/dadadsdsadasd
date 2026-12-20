@@ -80,6 +80,22 @@ class LyricsRenderer {
     else this._listActivate(idx, prev, time);
   }
 
+  // Satıra tıklanınca: oynatıcıyı o satırın zamanına al, vurguyu da hemen taşı
+  // (şarkı duraklatılmış olsa bile satır anında güncellenir).
+  _seekToLine(i) {
+    const line = this.lines[i];
+    if (!line || !this.onSeek) return;
+    this.onSeek(line.time);
+    this.index = -2;            // aynı satıra geri dönülse bile yeniden çiz
+    this.update(line.time + 0.2);
+    const el = this.lineEls[i];
+    if (el) {
+      el.classList.remove("lr-pressed");
+      void el.offsetWidth;
+      el.classList.add("lr-pressed");
+    }
+  }
+
   // ---------- İç: kurulum ----------
   _build() {
     clearTimeout(this.classicTimer);
@@ -88,6 +104,7 @@ class LyricsRenderer {
     this.track = null;
     this.classicEl = null;
     this.root.classList.toggle("lr-paused", this.paused);
+    this.root.classList.toggle("lr-seekable", !!this.onSeek);
     if (!this.lines.length) return;
 
     if (this.style === "classic") {
@@ -125,7 +142,13 @@ class LyricsRenderer {
       }
 
       if (this.onSeek) {
-        el.addEventListener("click", () => this.onSeek(line.time));
+        // Spotify gibi: söze tıkla, şarkı o saniyeye atlasın.
+        el.tabIndex = 0;
+        el.setAttribute("role", "button");
+        el.addEventListener("click", () => this._seekToLine(i));
+        el.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); this._seekToLine(i); }
+        });
       }
       frag.appendChild(el);
       this.lineEls.push(el);
