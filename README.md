@@ -38,3 +38,6 @@ Google ve Spotify oturum belirteçleri kullanıcının tarayıcısındaki `local
 Günlük ana sayfa seçkisi YouTube Data API'nin Türkiye bölgesi, müzik kategorisi (`videoCategoryId=10`) ve `mostPopular` listesinden gelir. Bu liste kişiye özel YouTube Music öneri akışı veya resmi “En Popüler Şarkılar” grafiğiyle aynı şey değildir. YouTube Data API günlük YouTube Music şarkı grafiğini doğrudan sunmaz. Hesaptan alınan YouTube listeleri ve beğeniler de kategori 10 olmayan videoları göstermeyecek şekilde süzülür.
 
 Ana sayfa günde bir kez güncellenir: Türkiye günlük trend listesi ve rap, arabesk, pop için son 7 günün (az çıkarsa 30 günün) en çok izlenen müzik videoları. Liste tarayıcıda saklanır; **Yenile** düğmesi yeniden çeker. Şarkı eklemek için üstteki arama kutusu kullanılır: sonuçların altındaki **Ekle** düğmesi şarkıyı Eklediklerim'e kaydeder.
+
+
+https://dxles.github.io/dadadsdsadasd
