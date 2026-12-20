@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=20261220a">
+<link rel="stylesheet" href="style.css?v=20261220c">
 <link rel="stylesheet" href="lyrics-styles.css?v=20261220a">
 </head>
 <body>
@@ -60,7 +60,6 @@
 
     <div class="sidebar-foot">
       <div class="foot-actions">
-        <button class="btn btn-quiet" id="addSongBtn">Şarkı ekle</button>
         <button class="btn btn-quiet" id="settingsBtn">Ayarlar</button>
       </div>
       <a class="privacy-link" href="privacy.html">Gizlilik Politikası</a>
@@ -74,7 +73,7 @@
         <button id="searchBtn" class="search-go" type="button" aria-label="Ara">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
         </button>
-        <input type="search" id="searchInput" placeholder="Şarkı veya sanatçı ara" aria-label="Şarkı veya sanatçı ara" autocomplete="off">
+        <input type="search" id="searchInput" placeholder="Şarkı veya sanatçı ara, ya da YouTube linki yapıştır" aria-label="Şarkı veya sanatçı ara, ya da YouTube linki yapıştır" autocomplete="off">
       </div>
       <div class="header-actions">
         <button id="installAppBtn" class="btn btn-install" type="button">Windows uygulamasını indir</button>
@@ -130,11 +129,13 @@
 
     <section class="shelf daily-section home-only" aria-labelledby="dailyTitle">
       <div class="shelf-head">
-        <h2 id="dailyTitle">Türkiye’de bugün popüler</h2>
+        <h2 id="dailyTitle">Türkiye’de bugün trend</h2>
         <a class="text-btn external-chart-link" href="https://music.youtube.com/explore" target="_blank" rel="noopener noreferrer">YouTube Music listeleri</a>
       </div>
-      <div id="dailyGrid" class="daily-grid"><div class="daily-placeholder">Günlük listeyi görmek için Google hesabını bağla.</div></div>
+      <div id="dailyGrid" class="daily-grid"><div class="daily-placeholder">Bugünün trend şarkıları yükleniyor…</div></div>
     </section>
+
+    <div id="weeklyShelves" class="home-only"></div>
 
     <section class="shelf home-playlists-section home-only" aria-labelledby="homePlaylistsTitle">
       <div class="shelf-head"><h2 id="homePlaylistsTitle">Listelerin ve beğenilerin</h2></div>
@@ -156,19 +157,6 @@
     </footer>
   </main>
 
-</div>
-
-<!-- Şarkı ekleme -->
-<div id="addModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="addModalTitle">
-  <div class="modal-box">
-    <h2 id="addModalTitle">Şarkı ekle</h2>
-    <div class="modal-row">
-      <input type="text" id="addSearchInput" placeholder="YouTube'da ara ya da video linki yapıştır" aria-label="YouTube'da ara veya link yapıştır">
-      <button id="addSearchBtn" class="btn btn-primary">Ara</button>
-    </div>
-    <div id="addResults" class="add-results"></div>
-    <button id="closeModalBtn" class="btn btn-quiet modal-close">Kapat</button>
-  </div>
 </div>
 
 <!-- Ayarlar: şarkı sözü animasyonu + kaynaklar -->
@@ -246,7 +234,7 @@
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/Flip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollToPlugin.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
-<script src="common.js?v=20261114c"></script>
+<script src="common.js?v=20261220b"></script>
 <script src="integrations-config.js?v=20261114c"></script>
 <script src="google-auth.js?v=20261114c"></script>
 <script src="spotify-auth.js?v=20261114c"></script>
@@ -254,7 +242,7 @@
 <script src="lyrics-styles.js?v=20261220a"></script>
 <script src="seed-songs.js?v=20261114c"></script>
 <script src="youtube-player.js?v=20261220a"></script>
-<script src="app.js?v=20261220a"></script>
+<script src="app.js?v=20261220c"></script>
 </body>
 </html>
 

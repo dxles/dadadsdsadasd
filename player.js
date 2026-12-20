@@ -173,6 +173,7 @@ function tryMetaFromPlayer() {
   if (!d || !d.title) return;
   awaitingPlayerMeta = false;
   current = { id: current.id, title: d.title, channel: d.author || "" };
+  applyMoodQueue();
   applyTrackMeta(current);
   renderQueuePanel();
   loadLyrics(current);
@@ -289,6 +290,19 @@ function findQueueIndex() {
   return queue.findIndex(s => s.id === current.id);
 }
 
+// Ruh hali radyosu: çalan şarkının türü biliniyorsa sıra aynı türden şarkılarla kurulur.
+// Çalma listesi ve karışık radyo gibi "olduğu gibi çal" denen sıralara dokunulmaz.
+let moodGenre = "";
+function applyMoodQueue() {
+  let keep = false;
+  try { keep = localStorage.getItem("cinla_queue_keep") === "1"; } catch { /* sessiz geç */ }
+  if (keep) return;
+  const g = getSongGenre(current);
+  if (!g || g === moodGenre) return;
+  const mq = buildMoodQueue(current, g);
+  if (mq.length > 1) { queue = mq; moodGenre = g; }
+}
+
 function goToTrack(song) {
   if (!isApprovedMusicVideo(song.id)) {
     playerStatus.textContent = "Müzik kategorisinde olmadığı için bu video atlandı.";
@@ -298,8 +312,9 @@ function goToTrack(song) {
     clearInterval(progressInterval);
     progressInterval = null;
   }
-  current = { id: song.id, title: song.title, channel: song.channel || "" };
+  current = { id: song.id, title: song.title, channel: song.channel || "", genre: song.genre || "" };
   cleanUrl(current.id);
+  applyMoodQueue();
 
   applyTrackMeta(current);
   loadLyrics(current);
@@ -321,6 +336,11 @@ function goToTrack(song) {
 
 function playNext() {
   if (!queue.length) return;
+  // Radyo sırası bitince aynı türden yeniden karıştırıp devam et
+  if (moodGenre && !shuffleOn && findQueueIndex() === queue.length - 1) {
+    const refill = buildMoodQueue(current, moodGenre);
+    if (refill.length > 1) queue = refill;
+  }
   const next = getNextTrack();
   if (next) goToTrack(next);
 }
@@ -406,6 +426,8 @@ function renderQueuePanel() {
     if (current.id && isApprovedMusicVideo(current.id)) queueCurrentSong.appendChild(queueTrackRow(current, true));
     else queueCurrentSong.innerHTML = '<div class="queue-empty">Henüz şarkı seçilmedi.</div>';
   }
+  const nextTitle = document.querySelector(".queue-next-title");
+  if (nextTitle) nextTitle.textContent = moodGenre ? `Sonraki · ${GENRE_MOODS[moodGenre]} radyosu` : "Sonraki";
   const nextSong = getNextTrack();
   const upcoming = queue.filter(song => song.id !== current.id);
   if (shuffleOn && nextSong) upcoming.sort((a, b) => a.id === nextSong.id ? -1 : b.id === nextSong.id ? 1 : 0);
@@ -919,6 +941,7 @@ function toggleMute() {
 
 function init() {
   cleanUrl(current.id);
+  applyMoodQueue();
   applyTrackMeta(current);
   renderQueuePanel();
   if (current.needsMeta) {
@@ -931,6 +954,7 @@ function init() {
     fetchSongMetaOnline(wantedId).then(meta => {
       if (current.id !== wantedId) return;
       current = { id: wantedId, title: (meta && meta.title) || "Bilinmeyen Şarkı", channel: (meta && meta.channel) || "" };
+      applyMoodQueue();
       applyTrackMeta(current);
       renderQueuePanel();
       const hasCache = !!getCachedLyrics(wantedId);

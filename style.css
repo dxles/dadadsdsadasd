@@ -298,6 +298,19 @@ textarea { resize: vertical; line-height: 1.4; }
 .library-caption { color: var(--muted); font-size: 13px; }
 .content:not(.is-home) .home-only { display: none; }
 .content:not(.is-home) .collection-section { margin-top: 24px; }
+/* Ana sayfada rastgele koleksiyon yok: günlük trend ve haftalık raflar var */
+.content.is-home .collection-section { display: none; }
+
+/* Haftalık tür rafları */
+.genre-shelf .shelf-head { align-items: flex-end; margin-bottom: 4px; }
+.shelf-title { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.shelf-note { font-size: 13px; color: var(--muted); }
+.shelf-tools { display: flex; align-items: center; gap: 4px; flex: none; }
+.shelf-arrow { width: 32px; height: 32px; background: rgba(255, 255, 255, 0.07); }
+.genre-shelf .recent-row { grid-auto-columns: minmax(168px, 188px); }
+.genre-shelf .media-title { -webkit-line-clamp: 2; min-height: 2.6em; }
+.connect-prompt { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.connect-prompt p { max-width: 58ch; }
 
 /* Kapaklı kart: yakın zamanda çalınanlar, listeler */
 .recent-row {
@@ -384,6 +397,17 @@ textarea { resize: vertical; line-height: 1.4; }
 }
 .song-card:hover .card-add-btn, .card-add-btn:focus-visible, .card-add-btn.menu-open { opacity: 1; }
 .card-add-btn:hover { background: var(--accent); }
+/* Arama sonuçlarında kartın altındaki "Ekle" düğmesi */
+.card-save-btn {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    width: 100%; margin-top: 10px; padding: 8px 12px;
+    border: none; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09); color: var(--text);
+    font-size: 13.5px; font-weight: 700;
+    transition: background 0.18s ease, color 0.18s ease;
+}
+.card-save-btn:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.card-save-btn.is-saved { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); cursor: default; }
 .card-add-menu {
     position: absolute; top: 58px; right: 18px; z-index: 3;
     min-width: 190px; max-height: 220px; overflow-y: auto; padding: 6px;
@@ -420,13 +444,6 @@ textarea { resize: vertical; line-height: 1.4; }
 .modal-row { display: flex; gap: 8px; }
 .modal-row input { flex: 1; }
 .modal-close { align-self: flex-end; }
-.add-results { display: flex; flex-direction: column; gap: 4px; max-height: 340px; overflow-y: auto; }
-.add-result-item { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: var(--r-md); }
-.add-result-item:hover { background: var(--hover); }
-.add-result-item img { width: 56px; height: 56px; flex: none; border-radius: 8px; object-fit: cover; }
-.add-result-item .info { flex: 1; min-width: 0; }
-.add-result-item .info p { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.add-result-item .info .sub { color: var(--muted); font-size: 13px; font-weight: 400; }
 
 /* ---------- Mini oynatıcı ---------- */
 .mini-player {
@@ -582,10 +599,14 @@ textarea { resize: vertical; line-height: 1.4; }
     .page-actions { width: 100%; }
     .page-actions button { flex: 1; justify-content: center; padding: 0 16px; }
     .song-grid, .home-playlists-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .recent-row { grid-auto-columns: 148px; }
+    .recent-row, .genre-shelf .recent-row { grid-auto-columns: 148px; }
     .lyrics-style-grid { grid-template-columns: 1fr; }
     .layout-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .modal-box { padding: 20px; border-radius: 20px; }
+}
+
+@media (hover: none) {
+    .shelf-arrow { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

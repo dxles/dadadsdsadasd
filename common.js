@@ -71,11 +71,16 @@ function setCachedSongs(songs) {
 }
 
 // ---- Çalma sırası (o an ekranda görünen liste) ----
-function saveQueue(songs, contextLabel) {
+// opts.keep: true ise sıra olduğu gibi çalınır (çalma listesi, karışık radyo).
+// Aksi halde oynatıcı şarkının türüne bakıp aynı türden devam eder (ruh hali radyosu).
+function saveQueue(songs, contextLabel, opts = {}) {
   try {
-    const queue = songs.map(s => ({ id: s.id, title: s.title, channel: s.channel || "" }));
+    const queue = songs.map(s => ({ id: s.id, title: s.title, channel: s.channel || "", genre: s.genre || "" }));
     localStorage.setItem(STORAGE_KEYS.queue, JSON.stringify(queue));
     if (contextLabel) localStorage.setItem(STORAGE_KEYS.queueMeta, contextLabel);
+    else localStorage.removeItem(STORAGE_KEYS.queueMeta);
+    localStorage.setItem("cinla_queue_keep", opts.keep ? "1" : "0");
+    rememberGenres(songs);
   } catch {
     /* sessiz geç */
   }
@@ -355,4 +360,81 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("sw.js").catch(() => { /* sessiz geç */ });
   });
+}
+
+
+// ---- Ruh hali radyosu: rap açınca rap, arabesk açınca arabesk devam eder ----
+const GENRE_MOODS = { rap: "Rap", arabesk: "Arabesk", pop: "Pop" };
+const GENRE_MEMORY_KEY = "cinla_genre_memory";
+
+// "Ezhel - Topic", "EzhelVEVO" gibi kanal adlarını sanatçı adına yaklaştır
+function normArtist(str) {
+  return (str || "").toLocaleLowerCase("tr")
+    .replace(/\s*-\s*topic$/, "").replace(/vevo|official|resmi/g, "")
+    .replace(/[^a-z0-9çğıöşüâîû]+/g, "");
+}
+
+function artistFromTitle(title) {
+  const m = (title || "").split(/\s[-–—]\s/);
+  return m.length > 1 ? normArtist(m[0]) : "";
+}
+
+function readGenreMemory() {
+  try {
+    const m = JSON.parse(localStorage.getItem(GENRE_MEMORY_KEY) || "null");
+    if (m && m.songs && m.artists) return m;
+  } catch { /* sessiz geç */ }
+  return { songs: {}, artists: {} };
+}
+
+// Türü bilinen şarkıları (ve sanatçılarını) hatırla; tür bilgisi olmayan şarkıları sonradan bundan tahmin ederiz
+function rememberGenres(songs) {
+  try {
+    const mem = readGenreMemory();
+    let changed = false;
+    (songs || []).forEach(s => {
+      if (!s || !s.id || !GENRE_MOODS[s.genre] || s.source === "spotify") return;
+      mem.songs[s.id] = { id: s.id, title: s.title || "", channel: s.channel || "", genre: s.genre };
+      [normArtist(s.channel), artistFromTitle(s.title)].filter(Boolean).forEach(k => { mem.artists[k] = s.genre; });
+      changed = true;
+    });
+    if (!changed) return;
+    const ids = Object.keys(mem.songs);
+    if (ids.length > 800) ids.slice(0, ids.length - 800).forEach(id => delete mem.songs[id]);
+    localStorage.setItem(GENRE_MEMORY_KEY, JSON.stringify(mem));
+  } catch { /* depolama dolu olabilir */ }
+}
+
+// Şarkının türü: kendi etiketi, hatırlanan etiketi ya da sanatçısının bilinen türü
+function getSongGenre(song) {
+  if (!song) return "";
+  if (GENRE_MOODS[song.genre]) return song.genre;
+  const mem = readGenreMemory();
+  const hit = mem.songs[song.id];
+  if (hit) return hit.genre;
+  return mem.artists[normArtist(song.channel)] || mem.artists[artistFromTitle(song.title)] || "";
+}
+
+function buildMoodQueue(currentSong, genre) {
+  const mem = readGenreMemory();
+  const others = [];
+  try { others.push(...(getCachedSongs() || [])); } catch { /* sessiz geç */ }
+  try { others.push(...getUserSongs()); } catch { /* sessiz geç */ }
+  try { getPlaylists().forEach(p => others.push(...(p.songs || []))); } catch { /* sessiz geç */ }
+  try { others.push(...getQueue()); } catch { /* sessiz geç */ }
+  try { if (typeof SEED_SONGS !== "undefined") others.push(...SEED_SONGS); } catch { /* sessiz geç */ }
+
+  const pool = new Map();
+  Object.values(mem.songs).forEach(song => { if (song.genre === genre) pool.set(song.id, song); });
+  others.forEach(song => {
+    if (song && song.id && !pool.has(song.id) && getSongGenre(song) === genre) pool.set(song.id, song);
+  });
+  const list = [...pool.values()].filter(song =>
+    song.id !== currentSong.id && song.source !== "spotify" && isApprovedMusicVideo(song.id));
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return [{ id: currentSong.id, title: currentSong.title, channel: currentSong.channel || "" },
+    ...list.map(song => ({ id: song.id, title: song.title, channel: song.channel || "", genre: genre }))];
 }

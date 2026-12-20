@@ -44,6 +44,10 @@
           tokenResolve?.(response.access_token);
           tokenResolve = tokenReject = null;
         },
+        error_callback: (err) => {
+          tokenReject?.(new Error(err?.type === "popup_closed" ? "Google penceresi kapatıldı." : "Google girişi açılamadı. Açılır pencerelere izin verip tekrar dene."));
+          tokenResolve = tokenReject = null;
+        },
       });
     }
     return new Promise((resolve, reject) => {

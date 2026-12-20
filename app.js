@@ -14,6 +14,8 @@ let currentGenre = "hepsi";       // "hepsi" | "rap" | "arabesk" | "pop" | "beni
 let allSongs = [];
 let lastRenderedSongs = [];
 let openMenuId = null; // hangi kartın "listeye ekle" menüsü açık
+let homeDaily = [];      // ana sayfadaki günlük trend listesi (Çal düğmesi bunu çalar)
+let searchSeq = 0;       // eski arama cevabı yenisinin üstüne yazılmasın
 
 // ---- Mini oynatıcı: player.html'den "Listeye dön" ile ayrılınca müzik
 // burada, sağ altta gizli bir YouTube player ile devam eder. ----
@@ -145,15 +147,10 @@ const searchInput = document.getElementById("searchInput");
 const searchBtn = document.getElementById("searchBtn");
 const genreButtons = document.querySelectorAll(".genre-btn");
 const refreshBtn = document.getElementById("refreshBtn");
-const addSongBtn = document.getElementById("addSongBtn");
-const addModal = document.getElementById("addModal");
-const closeModalBtn = document.getElementById("closeModalBtn");
-const addSearchInput = document.getElementById("addSearchInput");
-const addSearchBtn = document.getElementById("addSearchBtn");
-const addResults = document.getElementById("addResults");
 const newPlaylistBtn = document.getElementById("newPlaylistBtn");
 const playlistList = document.getElementById("playlistList");
 const dailyGrid = document.getElementById("dailyGrid");
+const weeklyShelves = document.getElementById("weeklyShelves");
 const homePlaylistsGrid = document.getElementById("homePlaylistsGrid");
 const googleConnectBtn = document.getElementById("googleConnectBtn");
 const spotifyConnectBtn = document.getElementById("spotifyConnectBtn");
@@ -267,7 +264,7 @@ async function connectGoogleAndSync() {
     await CinlaGoogle.getGoogleAccessToken(!CinlaGoogle.isConnected());
     googleConnectLabel.textContent = "Google bağlı · yenile";
     await syncYouTubeCollections();
-    await loadDailyHits();
+    await loadHomeFeeds(true);
   } catch (error) { connectionStatus.textContent = error.message; }
   finally { googleConnectBtn.disabled = false; }
 }
@@ -347,14 +344,108 @@ async function loadYouTubeLikedSongs() {
   return onlyMusicVideos(items.map(item => ({ id: item.id, title: decodeHtmlEntities(item.snippet?.title || ""), channel: decodeHtmlEntities(item.snippet?.channelTitle || ""), thumbnail: item.snippet?.thumbnails?.medium?.url, genre: "benim" })));
 }
 
-async function loadDailyHits() {
-  dailyGrid.innerHTML = `<div class="daily-placeholder">Türkiye müzik listesi yükleniyor…</div>`;
-  const response = await CinlaGoogle.youtubeFetch("https://www.googleapis.com/youtube/v3/videos?part=snippet&chart=mostPopular&regionCode=TR&videoCategoryId=10&maxResults=12");
+// ---- Ana sayfa: günlük trend + haftalık türler ----
+// Günde bir kez YouTube'dan çekilir ve tarayıcıda saklanır (kota yemesin).
+const FEED_KEY = "cinla_home_feed_v3";
+const FEED_GENRES = [
+  { id: "rap", title: "Rap", q: "türkçe rap" },
+  { id: "arabesk", title: "Arabesk", q: "arabesk" },
+  { id: "pop", title: "Pop", q: "türkçe pop" },
+];
+const NOISE_TITLE = /#shorts|\bshorts?\b|full album|tüm albüm|\b\d+\s*(saat|hour)|nonstop/i;
+let feedLoading = false;
+
+function todayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function readFeed() {
+  try {
+    const feed = JSON.parse(localStorage.getItem(FEED_KEY) || "null");
+    return feed && Array.isArray(feed.daily) && feed.weekly ? feed : null;
+  } catch { return null; }
+}
+function flattenFeed(feed) {
+  return uniqueSongs([...feed.daily, ...Object.values(feed.weekly).flat()]);
+}
+function songFromVideo(item, genre) {
+  const id = typeof item.id === "string" ? item.id : item.id?.videoId;
+  return {
+    id,
+    title: decodeHtmlEntities(item.snippet?.title || ""),
+    channel: decodeHtmlEntities(item.snippet?.channelTitle || ""),
+    thumbnail: item.snippet?.thumbnails?.medium?.url,
+    ...(genre ? { genre } : {}),
+  };
+}
+function cleanSongs(items, genre) {
+  return uniqueSongs(items.map(item => songFromVideo(item, genre)).filter(song => song.id && song.title && !NOISE_TITLE.test(song.title)));
+}
+
+async function fetchDaily() {
+  const response = await CinlaGoogle.youtubeFetch("https://www.googleapis.com/youtube/v3/videos?part=snippet&chart=mostPopular&regionCode=TR&videoCategoryId=10&maxResults=15");
   const data = await response.json();
   if (!response.ok) throw new Error(data.error?.message || "Günlük müzik listesi yüklenemedi.");
-  const songs = (data.items || []).map(item => ({ id: item.id, title: decodeHtmlEntities(item.snippet.title), channel: decodeHtmlEntities(item.snippet.channelTitle), thumbnail: item.snippet.thumbnails?.medium?.url, genre: "pop" }));
-  markMusicVideoIds(songs.map(song => song.id));
-  renderDailyGrid(songs);
+  return cleanSongs(data.items || []).slice(0, 12);
+}
+
+// Son 7 günde yüklenen, en çok izlenen müzik videoları. Çok azsa 30 güne genişler.
+async function fetchWeekly(genre) {
+  for (const days of [7, 30]) {
+    const since = new Date(Date.now() - days * 86400000).toISOString();
+    const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoCategoryId=10&order=viewCount&maxResults=25&regionCode=TR&relevanceLanguage=tr&publishedAfter=${encodeURIComponent(since)}&q=${encodeURIComponent(genre.q)}`;
+    const response = await CinlaGoogle.youtubeFetch(url);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || `YouTube API hatası (${response.status})`);
+    const songs = cleanSongs(data.items || [], genre.id).slice(0, 15);
+    if (songs.length >= 8 || days === 30) return { songs, days };
+  }
+}
+
+async function loadHomeFeeds(force = false) {
+  if (feedLoading) return;
+  const cached = readFeed();
+  if (cached && cached.day === todayKey() && !force) { applyFeed(cached); return; }
+  if (!force && !CinlaGoogle.isConnected()) {
+    if (cached) applyFeed(cached, { stale: true }); else renderConnectPrompt();
+    return;
+  }
+  feedLoading = true;
+  if (!cached) {
+    dailyGrid.innerHTML = `<div class="daily-placeholder">Bugünün trend şarkıları yükleniyor…</div>`;
+    weeklyShelves.innerHTML = "";
+  }
+  try {
+    await CinlaGoogle.getGoogleAccessToken(false);
+    const [daily, ...weeklyResults] = await Promise.all([fetchDaily(), ...FEED_GENRES.map(fetchWeekly)]);
+    const weekly = {}, weeklyDays = {};
+    FEED_GENRES.forEach((genre, i) => { weekly[genre.id] = weeklyResults[i].songs; weeklyDays[genre.id] = weeklyResults[i].days; });
+    const feed = { day: todayKey(), daily, weekly, weeklyDays };
+    try { localStorage.setItem(FEED_KEY, JSON.stringify(feed)); } catch { /* depolama dolu: sessiz geç */ }
+    applyFeed(feed);
+    setStatus("");
+  } catch (error) {
+    if (cached) applyFeed(cached, { stale: true }); else renderConnectPrompt(error.message);
+    setStatus(error.message);
+  } finally { feedLoading = false; }
+}
+
+function applyFeed(feed, { stale = false } = {}) {
+  homeDaily = feed.daily;
+  allSongs = flattenFeed(feed);
+  markMusicVideoIds(allSongs.map(song => song.id));
+  rememberGenres(allSongs);
+  setCachedSongs(allSongs);
+  renderDailyGrid(feed.daily);
+  renderWeeklyShelves(feed);
+  if (stale) setStatus("Bu liste eski. Güncellemek için Google'a bağlanıp Yenile'ye bas.");
+  if (FEED_GENRES.some(genre => genre.id === currentGenre)) renderGrid();
+}
+
+function renderConnectPrompt(message) {
+  weeklyShelves.innerHTML = "";
+  dailyGrid.innerHTML = `<div class="daily-placeholder connect-prompt"><p>${escapeHtml(message || "Bugünün trend şarkıları ve bu haftanın rap, arabesk, pop listeleri için Google hesabını bağla.")}</p><button type="button" class="btn btn-primary" id="feedConnectBtn">Google ile bağlan</button></div>`;
+  document.getElementById("feedConnectBtn").addEventListener("click", connectGoogleAndSync);
 }
 
 function renderDailyGrid(songs) {
@@ -366,6 +457,51 @@ function renderDailyGrid(songs) {
     card.innerHTML = `<span class="daily-rank">${index + 1}</span><img src="${escapeHtml(song.thumbnail || `https://i.ytimg.com/vi/${song.id}/mqdefault.jpg`)}" alt="" loading="lazy"><span class="daily-track"><strong>${escapeHtml(song.title)}</strong><small>${escapeHtml(song.channel)}</small></span><span class="daily-play" aria-hidden="true">${PLAY_GLYPH}</span>`;
     card.addEventListener("click", () => saveQueue(songs, "Türkiye günlük müzik listesi"));
     dailyGrid.appendChild(card);
+  });
+}
+
+const ARROW_LEFT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+const ARROW_RIGHT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+
+function renderWeeklyShelves(feed) {
+  weeklyShelves.innerHTML = "";
+  FEED_GENRES.forEach(genre => {
+    const songs = feed.weekly[genre.id] || [];
+    if (!songs.length) return;
+    const note = feed.weeklyDays?.[genre.id] === 30 ? "Son 30 günün en çok dinlenenleri" : "Bu hafta en çok dinlenenler";
+    const shelf = document.createElement("section");
+    shelf.className = "shelf genre-shelf";
+    shelf.setAttribute("aria-label", `${genre.title}: ${note}`);
+    shelf.innerHTML = `
+      <div class="shelf-head">
+        <div class="shelf-title"><h2>${escapeHtml(genre.title)}</h2><span class="shelf-note">${escapeHtml(note)}</span></div>
+        <div class="shelf-tools">
+          <button type="button" class="icon-btn shelf-arrow" data-dir="-1" aria-label="Sola kaydır">${ARROW_LEFT}</button>
+          <button type="button" class="icon-btn shelf-arrow" data-dir="1" aria-label="Sağa kaydır">${ARROW_RIGHT}</button>
+          <button type="button" class="text-btn shelf-all">Tümünü gör</button>
+        </div>
+      </div>
+      <div class="recent-row"></div>`;
+    const row = shelf.querySelector(".recent-row");
+    songs.forEach(song => {
+      const card = document.createElement("a");
+      card.className = "media-card";
+      card.href = `player.html?v=${encodeURIComponent(song.id)}`;
+      const thumb = song.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(song.id)}/mqdefault.jpg`;
+      card.innerHTML = `
+        <span class="media-cover"><img src="${escapeHtml(thumb)}" alt="" loading="lazy"><span class="track-play" aria-hidden="true"><span>${PLAY_GLYPH}</span></span></span>
+        <span class="media-title">${escapeHtml(song.title)}</span>
+        <span class="media-sub">${escapeHtml(song.channel || "")}</span>`;
+      card.addEventListener("click", () => saveQueue(songs, `${genre.title}, bu hafta`));
+      row.appendChild(card);
+    });
+    shelf.querySelectorAll(".shelf-arrow").forEach(btn => btn.addEventListener("click", () => {
+      row.scrollBy({ left: Number(btn.dataset.dir) * row.clientWidth * 0.85, behavior: motionOK() ? "smooth" : "auto" });
+    }));
+    shelf.querySelector(".shelf-all").addEventListener("click", () => {
+      document.querySelector(`.genre-btn[data-genre="${genre.id}"]`)?.click();
+    });
+    weeklyShelves.appendChild(shelf);
   });
 }
 
@@ -488,32 +624,37 @@ function scrollContentToTop() {
 function init() {
   remoteCollections = readRemoteCollections();
 
-  const cached = getCachedSongs();
-  allSongs = cached && cached.length ? cached : SEED_SONGS.slice();
+  // Başlangıçta rastgele hazır şarkı yok: bugünün saklı listesi varsa o, yoksa boş.
+  const savedFeed = readFeed();
+  allSongs = savedFeed ? flattenFeed(savedFeed) : [];
   markMusicVideoIds(allSongs.map(song => song.id));
 
+  rememberGenres(allSongs);
   sectionTitle.textContent = greeting();
   renderPlaylistNav();
   renderGrid();
   renderRecent();
   initMiniPlayer();
+  loadHomeFeeds();
   if (CinlaGoogle.isConnected()) googleConnectLabel.textContent = "Google bağlı · eşitle";
 
   featurePlayBtn?.addEventListener("click", () => {
-    const firstSong = lastRenderedSongs[0];
+    const onHome = contentEl.classList.contains("is-home");
+    const queue = onHome && homeDaily.length ? homeDaily : lastRenderedSongs;
+    const firstSong = queue[0];
     if (!firstSong) {
-      setStatus("Önce koleksiyonuna birkaç şarkı ekle.");
+      setStatus("Çalacak şarkı yok. Üstteki aramadan bir şarkı bulup ekleyebilirsin.");
       return;
     }
     if (firstSong.source === "spotify") { window.open(firstSong.externalUrl, "_blank", "noopener"); return; }
-    saveQueue(lastRenderedSongs);
+    saveQueue(queue, onHome ? "Türkiye günlük müzik listesi" : "", { keep: onHome || /^(pl_|yt_|sp_)/.test(currentGenre) });
     window.location.href = `player.html?v=${encodeURIComponent(firstSong.id)}`;
   });
   featureRadioBtn?.addEventListener("click", () => {
     const pool = uniqueSongs([...allSongs, ...getUserSongs(), ...remoteCollections.filter(item => item.source.startsWith("youtube")).flatMap(item => item.songs || [])]).filter(song => song.source !== "spotify" && isApprovedMusicVideo(song.id));
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
     if (!pool.length) { setStatus("Karışık radyo için müzik bulunamadı."); return; }
-    saveQueue(pool, "Karışık radyo");
+    saveQueue(pool, "Karışık radyo", { keep: true });
     window.location.href = `player.html?v=${encodeURIComponent(pool[0].id)}`;
   });
   featureExploreBtn?.addEventListener("click", () => {
@@ -533,7 +674,8 @@ function init() {
     const link = e.target.closest("a.song-card-link");
     if (!link || !songGrid.contains(link)) return;
     if (link.classList.contains("external-track-link")) return;
-    saveQueue(lastRenderedSongs);
+    // Liste/hesap koleksiyonları olduğu gibi çalar; tür ve ana sayfa görünümleri ruh haline göre devam eder
+    saveQueue(lastRenderedSongs, "", { keep: /^(pl_|yt_|sp_)/.test(currentGenre) });
   });
 
   genreButtons.forEach(btn => {
@@ -556,6 +698,8 @@ function init() {
 
   searchBtn.addEventListener("click", doSiteSearch);
   searchInput.addEventListener("keydown", e => { if (e.key === "Enter") doSiteSearch(); });
+  // Kutudaki X ile temizlenince ana sayfaya dön
+  searchInput.addEventListener("search", () => { if (!searchInput.value.trim()) goHome(); });
 
 
   refreshBtn.addEventListener("click", refreshFromYouTube);
@@ -575,29 +719,6 @@ function init() {
   spotifyPasteBtn.addEventListener("click", doPasteImport);
 
   playIntro();
-
-  addSongBtn.addEventListener("click", () => {
-    addModal.classList.remove("hidden");
-    if (motionOK()) {
-      gsap.fromTo(addModal, { opacity: 0 }, { opacity: 1, duration: 0.2 });
-      gsap.fromTo(".modal-box", { opacity: 0, y: 12, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.3, ease: "power2.out" });
-    }
-    addSearchInput.focus();
-  });
-
-  function closeAddModal() {
-    if (motionOK()) {
-      gsap.to(".modal-box", { opacity: 0, y: 8, scale: 0.97, duration: 0.2, ease: "power1.in" });
-      gsap.to(addModal, { opacity: 0, duration: 0.2, onComplete: () => addModal.classList.add("hidden") });
-    } else {
-      addModal.classList.add("hidden");
-    }
-  }
-
-  closeModalBtn.addEventListener("click", closeAddModal);
-  addModal.addEventListener("click", e => { if (e.target === addModal) closeAddModal(); });
-  addSearchBtn.addEventListener("click", doAddSearch);
-  addSearchInput.addEventListener("keydown", e => { if (e.key === "Enter") doAddSearch(); });
 
   // ---- Ayarlar: şarkı sözü animasyonu seçimi + canlı önizleme ----
   const settingsBtn = document.getElementById("settingsBtn");
@@ -952,9 +1073,11 @@ function setStatus(msg) {
 }
 
 // ---- Grid render ----
+const ICON_PLUS = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const ICON_CHECK = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const PLAY_GLYPH = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
 
-function renderGrid(list) {
+function renderGrid(list, opts = {}) {
   const userSongs = getUserSongs();
   const playlists = getPlaylists();
   let songs;
@@ -989,7 +1112,7 @@ function renderGrid(list) {
   songGrid.innerHTML = "";
 
   if (!songs.length) {
-    songGrid.innerHTML = `<div class="empty-state">Burada henüz şarkı yok. Soldan bir Spotify listesi aktarabilir ya da "Şarkı ekle" ile arayıp ekleyebilirsin.</div>`;
+    songGrid.innerHTML = `<div class="empty-state">${escapeHtml(opts.emptyText || "Burada henüz şarkı yok. Üstteki aramadan bir şarkı bulup Ekle'ye basabilir ya da soldan bir Spotify listesi aktarabilirsin.")}</div>`;
     return;
   }
 
@@ -1012,18 +1135,36 @@ function renderGrid(list) {
         <p class="song-card-title">${escapeHtml(song.title)}</p>
         <p class="song-card-channel">${escapeHtml(song.channel || "")}</p>
       </a>
-      <button class="card-add-btn" title="Çalma listesine ekle" aria-label="Çalma listesine ekle">+</button>
+      ${opts.saveButtons
+        ? `<button type="button" class="card-save-btn"></button>`
+        : `<button class="card-add-btn" title="Çalma listesine ekle" aria-label="Çalma listesine ekle">+</button>`}
     `;
-    card.querySelector(".card-add-btn").addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const isOpen = openMenuId === song.id;
-      if (isOpen) {
-        closeAllCardMenus();
-      } else {
-        openCardMenu(e.currentTarget, song);
-      }
-    });
+    if (opts.saveButtons) {
+      const saveBtn = card.querySelector(".card-save-btn");
+      const paint = (saved) => {
+        saveBtn.classList.toggle("is-saved", saved);
+        saveBtn.disabled = saved;
+        saveBtn.innerHTML = saved ? `${ICON_CHECK}<span>Eklendi</span>` : `${ICON_PLUS}<span>Ekle</span>`;
+        saveBtn.setAttribute("aria-label", saved ? `${song.title} eklendi` : `${song.title} şarkısını ekle`);
+      };
+      paint(getUserSongs().some(s => s.id === song.id));
+      saveBtn.addEventListener("click", () => {
+        saveUserSong({ id: song.id, title: song.title, channel: song.channel, thumbnail: song.thumbnail, genre: "benim" });
+        paint(true);
+        setStatus(`“${song.title}” eklendi. Eklediklerim sekmesinde bulursun.`);
+      });
+    } else {
+      card.querySelector(".card-add-btn").addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const isOpen = openMenuId === song.id;
+        if (isOpen) {
+          closeAllCardMenus();
+        } else {
+          openCardMenu(e.currentTarget, song);
+        }
+      });
+    }
     songGrid.appendChild(card);
   });
 
@@ -1036,97 +1177,62 @@ function renderGrid(list) {
   }
 }
 
-// ---- Site içi arama (mevcut listede) ----
-function doSiteSearch() {
-  // Üstteki arama kutusuna link yapıştırılırsa "Şarkı ekle" penceresinde aç
-  if (extractYouTubeId(searchInput.value)) {
-    addSongBtn.click();
-    addSearchInput.value = searchInput.value.trim();
-    doAddSearch();
-    return;
+// ---- Üstteki arama: YouTube'da müzik ara, her sonucun altında "Ekle" ----
+function goHome() {
+  document.querySelector('.genre-btn[data-genre="hepsi"]')?.click();
+}
+
+async function searchYouTubeSongs(q) {
+  const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoCategoryId=10&maxResults=24&q=${encodeURIComponent(q)}`;
+  const response = await CinlaGoogle.youtubeFetch(url);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error?.message || `YouTube API hatası (${response.status})`);
+  return cleanSongs(data.items || []);
+}
+
+// Yapıştırılan YouTube linki: videonun müzik kategorisinde olduğunu doğrula
+async function fetchVideoById(id) {
+  const response = await CinlaGoogle.youtubeFetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet&id=${encodeURIComponent(id)}`);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error?.message || "YouTube videosu doğrulanamadı.");
+  const video = data.items?.[0];
+  if (!video) throw new Error("Bu link için video bulunamadı.");
+  if (video.snippet?.categoryId !== "10") throw new Error("Bu içerik müzik kategorisinde değil. Klip dışı videolar eklenmiyor.");
+  return cleanSongs([video]);
+}
+
+async function doSiteSearch() {
+  const raw = searchInput.value.trim();
+  if (!raw) { goHome(); return; }
+  const seq = ++searchSeq;
+  setActiveNav(null);
+  currentGenre = "hepsi";
+  setSectionTitle(`“${raw}” için sonuçlar`);
+  setStatus("Aranıyor…");
+  scrollContentToTop();
+  try {
+    const linkId = extractYouTubeId(raw);
+    const results = linkId ? await fetchVideoById(linkId) : await searchYouTubeSongs(raw);
+    if (seq !== searchSeq) return;
+    markMusicVideoIds(results.map(song => song.id));
+    setStatus(results.length ? "" : "Müzik kategorisinde sonuç bulunamadı.");
+    renderGrid(results, { saveButtons: true, emptyText: "Sonuç yok. Şarkı adını ya da sanatçıyı farklı yazıp tekrar dene." });
+  } catch (error) {
+    if (seq !== searchSeq) return;
+    // YouTube'a ulaşılamadıysa kayıtlı şarkılarda ara
+    const q = raw.toLowerCase();
+    const local = uniqueSongs([...getUserSongs(), ...allSongs]).filter(s => s.title.toLowerCase().includes(q) || (s.channel || "").toLowerCase().includes(q));
+    setStatus(`${error.message} Şimdilik sadece kayıtlı şarkılarda arandı.`);
+    renderGrid(local, { emptyText: "Kayıtlı şarkılarda sonuç yok. YouTube araması için Google hesabını bağla." });
   }
-  const q = searchInput.value.trim().toLowerCase();
-  if (!q) { renderGrid(); return; }
-  const userSongs = getUserSongs();
-  const combined = [...userSongs, ...allSongs];
-  const filtered = combined.filter(s =>
-    s.title.toLowerCase().includes(q) || (s.channel || "").toLowerCase().includes(q)
-  );
-  setSectionTitle(`"${searchInput.value.trim()}" için sonuçlar`);
-  renderGrid(filtered);
 }
 
-// ---- YouTube API üzerinden yenileme ----
+// ---- Yenile: bugünün trend ve haftalık listelerini yeniden çek ----
 async function refreshFromYouTube() {
-  setStatus("YouTube Music'ten Türkçe şarkılar aranıyor…");
+  setStatus("Güncel listeler çekiliyor…");
   refreshBtn.disabled = true;
-  const queries = [
-    { q: "türkçe rap official music video", genre: "rap" },
-    { q: "türkçe arabesk official music video", genre: "arabesk" },
-    { q: "türkçe pop official music video", genre: "pop" },
-  ];
-  try {
-    const results = [];
-    for (const item of queries) {
-      const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoCategoryId=10&maxResults=12&regionCode=TR&relevanceLanguage=tr&q=${encodeURIComponent(item.q)}`;
-      const res = await CinlaGoogle.youtubeFetch(url);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error?.message || `YouTube API hatası (${res.status})`);
-      (data.items || []).forEach(v => results.push({ id: v.id.videoId, title: decodeHtmlEntities(v.snippet.title), channel: decodeHtmlEntities(v.snippet.channelTitle), genre: item.genre }));
-    }
-    allSongs = uniqueSongs(results);
-    markMusicVideoIds(allSongs.map(song => song.id));
-    setCachedSongs(allSongs);
-    setStatus(`${allSongs.length} müzik videosu bulundu.`);
-    renderGrid();
-  } catch (err) { setStatus(err.message); }
+  try { await loadHomeFeeds(true); }
   finally { refreshBtn.disabled = false; }
-}
-
-// ---- Şarkı ekleme modalı: YouTube araması ----
-// Yapıştırılan YouTube linkinden videoyu bul (API anahtarı varsa YouTube'dan, yoksa oEmbed'den)
-async function showLinkResult(id) {
-  addResults.innerHTML = `<p class="note">Müzik kategorisi doğrulanıyor…</p>`;
-  try {
-    const response = await CinlaGoogle.youtubeFetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet&id=${encodeURIComponent(id)}`);
-    const data = await response.json();
-    const video = data.items?.[0];
-    if (!response.ok) throw new Error(data.error?.message || "YouTube videosu doğrulanamadı.");
-    if (!video || video.snippet?.categoryId !== "10") throw new Error("Bu içerik müzik kategorisinde değil; klip dışı videolar oynatma listesine eklenmiyor.");
-    const title = decodeHtmlEntities(video.snippet.title);
-    const channel = decodeHtmlEntities(video.snippet.channelTitle);
-    addResults.innerHTML = `<div class="add-result-item"><img src="https://i.ytimg.com/vi/${encodeURIComponent(id)}/default.jpg" alt=""><div class="info"><p>${escapeHtml(title)}</p><p class="sub">${escapeHtml(channel)}</p></div><a class="btn btn-quiet btn-small" href="player.html?v=${encodeURIComponent(id)}">Çal</a><button class="btn btn-primary btn-small">Ekle</button></div>`;
-    markMusicVideoIds([id]);
-    addResults.querySelector("button").addEventListener("click", () => { saveUserSong({ id, title, channel, genre: "benim" }); renderGrid(); });
-  } catch (error) { addResults.innerHTML = `<p class="note">${escapeHtml(error.message)}</p>`; }
-}
-
-async function doAddSearch() {
-  const q = addSearchInput.value.trim();
-  if (!q) return;
-  const linkId = extractYouTubeId(q);
-  if (linkId) { await showLinkResult(linkId); return; }
-  addResults.innerHTML = `<p class="note">Yalnızca müzik kategorisindeki videolar aranıyor…</p>`;
-  try {
-    const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoCategoryId=10&maxResults=10&q=${encodeURIComponent(q)}`;
-    const response = await CinlaGoogle.youtubeFetch(url);
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error?.message || `YouTube API hatası (${response.status})`);
-    const items = data.items || [];
-    if (!items.length) { addResults.innerHTML = `<p class="note">Müzik kategorisinde sonuç bulunamadı.</p>`; return; }
-    addResults.innerHTML = "";
-    items.forEach(video => {
-      const id = video.id.videoId;
-      const title = decodeHtmlEntities(video.snippet.title);
-      const channel = decodeHtmlEntities(video.snippet.channelTitle);
-      const row = document.createElement("div");
-      row.className = "add-result-item";
-      row.innerHTML = `<img src="${escapeHtml(video.snippet.thumbnails?.default?.url || `https://i.ytimg.com/vi/${id}/default.jpg`)}" alt=""><div class="info"><p>${escapeHtml(title)}</p><p class="sub">${escapeHtml(channel)}</p></div><button class="btn btn-primary btn-small">Ekle</button>`;
-      markMusicVideoIds([id]);
-      row.querySelector("button").addEventListener("click", () => { saveUserSong({ id, title, channel, genre: "benim" }); row.querySelector("button").textContent = "Eklendi"; row.querySelector("button").disabled = true; renderGrid(); });
-      addResults.appendChild(row);
-    });
-  } catch (error) { addResults.innerHTML = `<p class="note">${escapeHtml(error.message)}</p>`; }
 }
 
 // ---- Spotify çalma listesi içe aktarma (Client ID / Secret gerekmez) ----
